@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8">
+<title>새해 카운트다운</title>
+<meta name="claude:search" content="새해 0시까지 남은 시간을 세다가 정각에 노래를 자동 재생하는 카운트다운 홈페이지. 검은 화면에 남은 시간만 보이고, 10초 전부터 숫자가 화면을 가득 채우며, 0시에 붉은 화면으로 바뀐다. 노래 파일을 고르거나 내장된 올드 랭 사인을 쓴다. Minimal New Year countdown timer with music at midnight.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;600&family=Sofia+Sans+Condensed:wght@800&display=swap">
+<style>
+:root{color-scheme:dark;--ink:#fff;--soft:#a8a5a3;--red:#c8281a}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:#0c0b0b;color:var(--ink);font:16px/1.55 "IBM Plex Sans KR","Apple SD Gothic Neo",sans-serif;display:flex;flex-direction:column;overflow-x:clip}
+body.new{background:var(--red);--soft:#ffe3dd}
+[hidden]{display:none!important}
+button,.pick,summary{min-height:48px;font-family:inherit;font-size:16px;font-weight:600;line-height:1.2;color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
+button,.pick{border:1px solid #6b6664;border-radius:99px;padding:0 22px;background:none}
+button:disabled{opacity:.5}
+button:focus-visible,.pick:focus-within,input:focus-visible,summary:focus-visible{outline:3px solid #ff9a8a;outline-offset:3px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+
+<style>
+main{flex:1 0 auto;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:32px 16px}
+h1{font-size:18px;font-weight:400;color:var(--soft);line-height:1.4;margin:0}
+#num{font:800 clamp(56px,15vw,88px)/1.15 "Sofia Sans Condensed","Arial Narrow",sans-serif;display:flex;justify-content:center;margin-bottom:28px}
+#num b{font-weight:800;width:.48em;text-align:center}#num b.c{width:.26em}
+.final #num{position:fixed;inset:0;margin:0;align-items:center;line-height:1;font-size:min(100vh,150vw)}
+.final #num.two{font-size:min(100vh,88vw)}
+.final #num b{width:.52em;animation:pop .3s ease-out}
+@keyframes pop{from{transform:scale(1.12);opacity:.3}}
+.final :is(h1,#go,#msg,details){visibility:hidden}
+.new h1{font-size:22px;font-weight:600;color:var(--ink)}
+.new #num{font-size:min(42vw,300px);line-height:1}
+#go{background:#fff;border-color:#fff;color:#0c0b0b;padding:0 28px}
+#go.on{background:none;border-color:#6b6664;color:var(--ink)}
+.new button,.new .pick,.new #go.on{border-color:#ffc4ba}
+#msg{margin:14px 0 0;color:var(--soft);font-size:15px;min-height:3.1em;max-width:22em;word-break:keep-all}
+</style>
+<main><h1 id="head">새해까지</h1><div id="num" role="timer"></div>
+<button id="go">소리 켜기</button><p id="msg" aria-live="polite"></p></main>
+
+<style>
+details{flex:none;width:100%;max-width:440px;margin:auto;padding:0 16px max(16px,env(safe-area-inset-bottom,0px))}
+summary{display:flex;list-style:none;font-weight:400;color:var(--soft);text-decoration:underline;text-underline-offset:4px;width:max-content;margin:auto;padding:0 12px}
+summary::-webkit-details-marker{display:none}
+.in{display:grid;gap:12px;padding-top:12px}
+.song,.from{display:flex;gap:12px;align-items:center;justify-content:space-between}
+.song p{margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pick{flex:none}.pick input{position:absolute;opacity:0;width:1px;height:1px}
+.from input{width:88px;height:48px;border:1px solid #6b6664;border-radius:99px;background:none;color:var(--ink);font-family:inherit;font-size:16px;text-align:center}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+#reset{border:0;color:var(--soft);font-weight:400;padding:0}
+</style>
+<details id="set"><summary>노래 설정</summary><div class="in">
+<div class="song"><p id="name">올드 랭 사인 (기본 곡)</p><label class="pick">파일 고르기<input id="file" type="file" accept="audio/*,video/mp4,.mp3,.m4a,.wav,.flac,.aac"></label></div>
+<label class="from" for="from">재생 시작 지점(초)<input id="from" type="number" inputmode="decimal" min="0" step="0.1" value="0"></label>
+<div class="row"><button id="pre">미리 듣기</button><button id="test">10초 시험</button></div>
+<button id="reset" hidden>원래 곡으로 되돌리기</button>
+</div></details>
+
+<script>
+{
+const $=i=>document.getElementById(i),cls=document.body.classList;
+const go=$('go'),msg=$('msg'),num=$('num'),head=$('head'),pre=$('pre'),test=$('test'),from=$('from');
+let ctx,buf=null,blob=null,site=null,src=null,at=0,hush=null,lock=null;
+let mode='wait',armed=false,played=false,target,year,testEnd=0,busy=false,shown='';
+
+function aim(){
+  const d=new Date();
+  if(d.getMonth()===0&&d.getDate()===1&&mode==='wait'&&!armed){year=d.getFullYear();target=+new Date(year,0,1);mode='done';played=true}
+  else{year=d.getFullYear()+1;target=+new Date(year,0,1)}
+}
+
+/* 저장: 고른 노래는 이 브라우저에만 보관 */
+const db=()=>new Promise((ok,no)=>{const r=indexedDB.open('newyear',1);r.onupgradeneeded=()=>r.result.createObjectStore('s');r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
+async function keep(v){try{const d=await db(),s=d.transaction('s','readwrite').objectStore('s');v?s.put(v,'song'):s.delete('song')}catch(e){}}
+async function recall(){try{const d=await db();return await new Promise(ok=>{const r=d.transaction('s').objectStore('s').get('song');r.onsuccess=()=>ok(r.result);r.onerror=()=>ok(null)})}catch(e){return null}}
+
+/* 기본 곡: 올드 랭 사인 (전래 민요) */
+let tune=null;
+const builtin=()=>tune||(tune=render(44100).catch(e=>{tune=null;throw e}));
+async function render(rate){
+  const beat=.6,N=[[60,1],[65,1.5],[65,.5],[65,1],[69,1],[67,1.5],[65,.5],[67,1],[69,1],[65,1.5],[65,.5],[69,1],[72,1],[74,3],[74,1],[72,1.5],[69,.5],[69,1],[65,1],[67,1.5],[65,.5],[67,1],[69,1],[65,1.5],[62,.5],[62,1],[60,1],[65,3],[74,1],[72,1.5],[69,.5],[69,1],[65,1],[67,1.5],[65,.5],[67,1],[74,1],[72,1.5],[69,.5],[69,1],[72,1],[74,3],[74,1],[72,1.5],[69,.5],[69,1],[65,1],[67,1.5],[65,.5],[67,1],[69,1],[65,1.5],[62,.5],[62,1],[60,1],[65,4]];
+  const F=[41,53,57,60],C=[36,52,55,60],B=[46,53,58,62],H=[F,C,F,B,F,C,B,F,F,C,F,B,F,C,B,F];
+  const o=new OfflineAudioContext(2,rate*44,rate),out=o.createDynamicsCompressor(),g0=o.createGain();g0.gain.value=.75;g0.connect(out);out.connect(o.destination);
+  const hit=(m,t,len,vol,parts)=>{const f=440*2**((m-69)/12);for(const[r,a,k]of parts){const s=o.createOscillator(),g=o.createGain();s.frequency.value=f*r;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol*a,t+.006);g.gain.exponentialRampToValueAtTime(.0004,t+len*k);s.connect(g);g.connect(g0);s.start(t);s.stop(t+len*k+.02)}};
+  const piano=[[1,1,1],[2,.45,.8],[3,.18,.6],[4,.08,.4]],bell=[[1,1,1],[2.01,.6,.7],[2.76,.45,.5],[5.4,.2,.25]];
+  hit(43,0,7,.32,bell);
+  let t=0;for(const[m,l]of N){hit(m,t,Math.max(1.3,l*beat*1.7),.3,piano);hit(m+12,t,1,.08,piano);t+=l*beat}
+  H.forEach((c,i)=>{const s=beat+i*4*beat;hit(c[0],s,2.6,.26,piano);hit(c[0]+12,s+2*beat,1.6,.14,piano);[1,2,3,2].forEach((k,j)=>hit(c[k],s+j*beat,1.4,.1,piano))});
+  hit(43,65*beat,4.5,.25,bell);
+  return o.startRendering();
+}
+
+/* 같은 폴더에 song.mp3가 있으면 그 노래를 쓴다. 직접 고른 파일이 우선. */
+async function hosted(){try{const r=await fetch('song.mp3');if(!r.ok||/html/.test(r.headers.get('content-type')||''))return null;return new File([await r.blob()],'song.mp3')}catch(e){return null}}
+const ready=(async()=>{const mine=await recall();if(mine)blob=mine;else blob=site=await hosted();label();if(!blob)builtin().catch(()=>{})})();
+
+async function wake(){
+  if(!ctx){
+    try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch(e){}
+    ctx=new (window.AudioContext||window.webkitAudioContext)();
+    /* 오디오 장치가 잠들지 않도록 들리지 않는 신호를 흘려 둔다 */
+    const b=ctx.createBuffer(1,ctx.sampleRate,ctx.sampleRate),d=b.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=(i&1?1:-1)*1e-5;
+    hush=ctx.createBufferSource();hush.buffer=b;hush.loop=true;hush.connect(ctx.destination);hush.start();
+  }
+  ctx.resume();await ready;
+  if(!buf){
+    if(blob){
+      try{buf=await ctx.decodeAudioData(await blob.arrayBuffer())}
+      catch(e){throw Error('이 파일은 재생할 수 없습니다. mp3나 m4a 파일을 골라 주세요.')}
+    }else buf=await builtin();
+  }
+}
+async function stayOn(){try{lock=await navigator.wakeLock.request('screen');return true}catch(e){lock=null;return false}}
+
+function cut(){if(src){src.onended=null;try{src.stop()}catch(e){}src.disconnect();src=null}}
+function fire(when){
+  cut();
+  const s=ctx.createBufferSource(),off=Math.min(Math.max(0,+from.value||0),Math.max(0,buf.duration-1));
+  s.buffer=buf;s.connect(ctx.destination);s.start(Math.max(ctx.currentTime,when),off);
+  s.onended=()=>{if(src===s){src=null;if(mode==='preview')mode='wait';paint()}};
+  src=s;at=when;
+}
+/* 실제 시계와 오디오 시계를 맞춰 정각에 예약 */
+function sync(){
+  if(mode==='test'&&testEnd&&Date.now()>testEnd)return home();
+  if(!armed||played||!buf)return;
+  if(ctx.state!=='running'){ctx.resume();return}
+  const rem=(target-Date.now())/1000,when=ctx.currentTime+rem-(ctx.outputLatency||0);
+  if(rem<=0){if(!src||at>ctx.currentTime+.1)fire(ctx.currentTime);played=true;return}
+  if(!src||(rem>1&&Math.abs(when-at)>.03))fire(when);
+}
+
+const IDLE='소리를 켜 두면 0시에 노래가 나옵니다.';
+const waitMsg=ok=>'0시에 노래가 나옵니다. 이 화면을 켜 두세요.'+(ok?'':' 휴대폰 자동 잠금도 꺼 주세요.');
+async function arm(test10){
+  if(busy)return;busy=true;go.disabled=true;msg.textContent='노래를 불러오는 중입니다.';
+  try{
+    cut();await wake();const ok=await stayOn();
+    mode=test10?'test':'wait';played=false;testEnd=0;
+    if(test10)target=Date.now()+10400;else aim();
+    armed=true;msg.textContent=test10?'시험 재생 중입니다.':waitMsg(ok);sync();
+  }catch(e){armed=false;mode='wait';aim();msg.textContent=e.message||'소리를 켜지 못했습니다. 다시 눌러 주세요.'}
+  busy=false;go.disabled=false;paint();
+}
+function home(){cut();mode='wait';played=false;testEnd=0;armed=false;aim();if(mode==='done'){msg.textContent='';return paint()}armed=true;msg.textContent='시험 끝. '+waitMsg(!!lock);sync();paint()}
+
+function paint(){
+  const done=mode==='done';
+  go.className=armed&&!played||src&&done?'on':'';
+  go.textContent=done?(src?'노래 멈추기':'노래 재생'):mode==='test'?'시험 끝내기':armed?'소리 끄기':'소리 켜기';
+  pre.textContent=mode==='preview'?'멈추기':'미리 듣기';
+  pre.disabled=test.disabled=(armed&&mode==='test')||done;
+  pre.parentNode.hidden=done;
+}
+go.onclick=async()=>{
+  if(mode==='test')return home();
+  if(mode==='done'){if(src){cut();paint();return}msg.textContent='노래를 불러오는 중입니다.';try{await wake();fire(ctx.currentTime);msg.textContent=''}catch(e){msg.textContent=e.message}return paint()}
+  if(armed){armed=false;cut();lock?.release?.();lock=null;msg.textContent=IDLE;return paint()}
+  arm(false);
+};
+test.onclick=()=>{if(target-Date.now()<60000){msg.textContent='자정까지 1분이 안 남아 시험은 할 수 없습니다. 바로 소리 켜기를 눌러 주세요.';return}$('set').open=false;arm(true)};
+pre.onclick=async()=>{
+  if(mode==='preview'){cut();mode='wait';paint();sync();return}
+  if(armed){armed=false;msg.textContent='미리 듣는 동안 소리가 꺼졌습니다. 다 들은 뒤 소리 켜기를 다시 눌러 주세요.'}
+  try{await wake();mode='preview';fire(ctx.currentTime)}catch(e){msg.textContent=e.message}
+  paint();
+};
+from.value=(()=>{try{return localStorage.getItem('ny-from')||0}catch(e){return 0}})();
+from.onchange=()=>{try{localStorage.setItem('ny-from',from.value)}catch(e){}if(armed&&!played){cut();sync()}};
+function label(){$('name').textContent=blob?blob.name||'고른 노래':'올드 랭 사인 (기본 곡)';$('reset').hidden=blob===site}
+async function swap(f){
+  const again=armed&&!played;blob=f;buf=null;cut();if(mode==='preview')mode='wait';label();
+  if(again)return arm(false);
+  msg.textContent=mode==='done'?'':IDLE;paint();
+}
+$('file').onchange=e=>{const f=e.target.files[0];if(f){keep(f);swap(f)}e.target.value=''};
+$('reset').onclick=()=>{keep(null);swap(site)};
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){if(armed&&!played)stayOn();sync()}});
+
+function show(t,big){if(t===shown)return;shown=t;num.className=big&&t.length>1?'two':'';num.innerHTML=[...t].map(c=>`<b${c===':'?' class="c"':''}>${c}</b>`).join('')}
+function tick(){
+  const now=Date.now(),rem=(target-now)/1000,s=Math.ceil(rem);
+  if(rem<=0){
+    const was=target;sync();if(target!==was)return;
+    if(mode==='test'){if(!testEnd)testEnd=target+12000}
+    else if(mode!=='done'){
+      mode='done';
+      if(!armed)msg.textContent='소리가 꺼져 있었습니다. 버튼을 누르면 노래가 나옵니다.';
+      else msg.textContent='';
+      armed=false;paint();
+    }
+    show(String(year));head.textContent='새해 복 많이 받으세요';cls.remove('final');cls.add('new');return;
+  }
+  cls.remove('new');cls.toggle('final',s<=10);
+  if(s<=10){head.textContent=`${year}년까지`;return show(String(s),true)}
+  const d=Math.floor(s/86400),z=n=>String(n).padStart(2,'0');
+  head.textContent=d?`${year}년까지 ${d}일 하고`:`${year}년까지`;
+  show(`${z(Math.floor(s/3600)%24)}:${z(Math.floor(s/60)%60)}:${z(s%60)}`);
+}
+function frame(){tick();requestAnimationFrame(frame)}
+aim();msg.textContent=mode==='done'?'':IDLE;paint();tick();requestAnimationFrame(frame);
+setInterval(()=>{sync();tick()},500);
+}
+</script>
+</body></html>
