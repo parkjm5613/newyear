@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ko"><head><meta charset="utf-8">
-<title>새해 카운트다운</title>
-<meta name="claude:search" content="새해 0시까지 남은 시간을 세다가 정각에 노래를 자동 재생하는 카운트다운 홈페이지. 검은 화면에 남은 시간만 보이고, 10초 전부터 숫자가 화면을 가득 채우며, 0시에 붉은 화면으로 바뀐다. 노래 파일을 고르거나 내장된 올드 랭 사인을 쓴다. Minimal New Year countdown timer with music at midnight.">
+<title>2027년까지</title>
+<meta name="claude:search" content="새해 0시까지 남은 시간을 세다가 정각에 노래를 자동 재생하는 카운트다운 홈페이지. 검은 화면에 남은 시간만 보이고, 10초 전부터 숫자가 화면을 가득 채우며, 0시에 붉은 화면으로 바뀐다. 노래 파일을 직접 고를 수 있다. Minimal New Year countdown timer with music at midnight.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;600&family=Sofia+Sans+Condensed:wght@800&display=swap">
 <style>
@@ -51,10 +51,10 @@ summary::-webkit-details-marker{display:none}
 #reset{border:0;color:var(--soft);font-weight:400;padding:0}
 </style>
 <details id="set"><summary>노래 설정</summary><div class="in">
-<div class="song"><p id="name">올드 랭 사인 (기본 곡)</p><label class="pick">파일 고르기<input id="file" type="file" accept="audio/*,video/mp4,.mp3,.m4a,.wav,.flac,.aac"></label></div>
+<div class="song"><p id="name">노래</p><label class="pick">파일 고르기<input id="file" type="file" accept="audio/*,video/mp4,.mp3,.m4a,.wav,.flac,.aac"></label></div>
 <label class="from" for="from">재생 시작 지점(초)<input id="from" type="number" inputmode="decimal" min="0" step="0.1" value="0"></label>
 <div class="row"><button id="pre">미리 듣기</button><button id="test">10초 시험</button></div>
-<button id="reset" hidden>원래 곡으로 되돌리기</button>
+<button id="reset" hidden>고른 노래 지우기</button>
 </div></details>
 
 <script>
@@ -75,7 +75,7 @@ const db=()=>new Promise((ok,no)=>{const r=indexedDB.open('newyear',1);r.onupgra
 async function keep(v){try{const d=await db(),s=d.transaction('s','readwrite').objectStore('s');v?s.put(v,'song'):s.delete('song')}catch(e){}}
 async function recall(){try{const d=await db();return await new Promise(ok=>{const r=d.transaction('s').objectStore('s').get('song');r.onsuccess=()=>ok(r.result);r.onerror=()=>ok(null)})}catch(e){return null}}
 
-/* 기본 곡: 올드 랭 사인 (전래 민요) */
+/* 파일을 고르지 않았을 때 나오는 곡 */
 let tune=null;
 const builtin=()=>tune||(tune=render(44100).catch(e=>{tune=null;throw e}));
 async function render(rate){
@@ -168,7 +168,7 @@ pre.onclick=async()=>{
 };
 from.value=(()=>{try{return localStorage.getItem('ny-from')||0}catch(e){return 0}})();
 from.onchange=()=>{try{localStorage.setItem('ny-from',from.value)}catch(e){}if(armed&&!played){cut();sync()}};
-function label(){$('name').textContent=blob?blob.name||'고른 노래':'올드 랭 사인 (기본 곡)';$('reset').hidden=blob===site}
+function label(){$('name').textContent=blob?blob.name||'고른 노래':'노래';$('reset').hidden=blob===site}
 async function swap(f){
   const again=armed&&!played;blob=f;buf=null;cut();if(mode==='preview')mode='wait';label();
   if(again)return arm(false);
